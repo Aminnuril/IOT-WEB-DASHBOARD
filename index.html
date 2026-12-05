@@ -20,21 +20,41 @@
     .online::before { content: "🟢 "; } .offline::before { content: "🔴 "; }
     .section { background: var(--card); border-radius: 12px; padding: 20px; margin-bottom: 24px; border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); }
     .section h2 { margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
-    .sensor-row { display: flex; justify-content: space-around; margin: 16px 0; }
+    .sensor-row { display: flex; justify-content: center; margin: 16px 0; }
     .sensor-box { text-align: center; }
-    .sensor-value { font-size: 28px; font-weight: bold; color: var(--accent); margin: 8px 0; }
+    .sensor-value { font-size: 32px; font-weight: bold; color: var(--accent); margin: 8px 0; }
     .control-group { margin: 16px 0; }
     label { display: block; margin-bottom: 8px; font-weight: 600; }
     select, .power-btn-group { width: 100%; padding: 10px; border-radius: 8px; background: #334155; color: white; border: 1px solid var(--border); margin-top: 4px; }
-    select:focus { outline: 2px solid var(--accent); }
+    select:focus, input[type="number"]:focus { outline: 2px solid var(--accent); }
     .power-btn-group { display: flex; gap: 10px; }
     .power-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: all 0.2s; }
     .power-on { background: var(--success); } .power-off { background: var(--danger); }
     .power-on.active { transform: scale(1.05); box-shadow: 0 0 12px rgba(16, 185, 129, 0.5); }
     .power-off.active { transform: scale(1.05); box-shadow: 0 0 12px rgba(239, 68, 68, 0.5); }
+    
+    /* Styling input LED 0-100% + nilai aktif di sampingnya */
+    .led-input-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+    .led-input-row input[type="number"] {
+      width: 110px; padding: 10px; border-radius: 8px;
+      background: #334155; color: white; border: 1px solid var(--border);
+      font-size: 16px; font-weight: bold; text-align: center;
+    }
+    .btn-set {
+      padding: 10px 18px; border: none; border-radius: 8px;
+      background: var(--accent); color: #0f172a; font-weight: bold;
+      cursor: pointer; transition: opacity 0.2s;
+    }
+    .btn-set:hover { opacity: 0.9; }
+    .led-current-badge {
+      margin-left: auto; padding: 8px 14px; border-radius: 8px;
+      background: #0f172a; border: 1px solid var(--border);
+      font-size: 14px; color: #94a3b8;
+    }
+    .led-current-badge strong { color: var(--accent); font-size: 16px; }
+
     #toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: white; padding: 12px 20px; border-radius: 8px; border-left: 4px solid var(--accent); opacity: 0; transform: translateY(20px); transition: all 0.3s; z-index: 1000; }
     #toast.show { opacity: 1; transform: translateY(0); }
-    .loading::after { content: " ⏳"; }
   </style>
 </head>
 <body>
@@ -53,10 +73,6 @@
         <div class="sensor-box">
           <div>🌡️ Suhu Ruangan</div>
           <div id="temp-display" class="sensor-value">--°C</div>
-        </div>
-        <div class="sensor-box">
-          <div>🔽 Tekanan</div>
-          <div id="press-display" class="sensor-value">-- hPa</div>
         </div>
       </div>
     </div>
@@ -85,9 +101,7 @@
 
       <div class="control-group">
         <label>🌡️ SUHU TARGET (°C)</label>
-        <select id="temp-select">
-          <!-- Opsi suhu standar AC 16°C - 32°C -->
-        </select>
+        <select id="temp-select"></select>
       </div>
 
       <div class="control-group">
@@ -110,12 +124,21 @@
       </div>
 
       <div class="control-group">
-        <label>💡 KECERAHAN LED (PWM)</label>
-        <input type="range" id="led-range" min="0" max="255" value="0" style="width: 100%; cursor: pointer; accent-color: var(--accent);">
-        <div style="display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8; margin-top: 4px;">
-          <span>Mati (0)</span>
-          <span id="led-val">0</span>
-          <span>Maks (255)</span>
+        <label>🚀 POWERFUL MODE</label>
+        <select id="powerful-select">
+          <option value="false">Off (Normal)</option>
+          <option value="true">On (Turbo / Powerful)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label>💡 KECERAHAN LED (0 - 100%)</label>
+        <div class="led-input-row">
+          <input type="number" id="led-input" min="0" max="100" value="0" placeholder="0-100">
+          <button id="led-set-btn" class="btn-set">Set</button>
+          <div class="led-current-badge">
+            Aktif: <strong id="led-current-val">0%</strong>
+          </div>
         </div>
       </div>
     </div>
@@ -167,6 +190,7 @@
       document.getElementById('temp-select').value = ac.temp || 24;
       document.getElementById('fan-select').value = ac.fan || 'auto';
       document.getElementById('swing-select').value = ac.swing || 'auto';
+      document.getElementById('powerful-select').value = String(ac.powerful === true);
 
       const powerOn = document.getElementById('power-on');
       const powerOff = document.getElementById('power-off');
@@ -179,15 +203,18 @@
       }
 
       const brightness = ac.led_brightness != null ? ac.led_brightness : 0;
-      document.getElementById('led-range').value = brightness;
-      document.getElementById('led-val').textContent = brightness;
+      document.getElementById('led-current-val').textContent = brightness + '%';
+      // Isi input jika sedang tidak diketik oleh user
+      const ledInput = document.getElementById('led-input');
+      if (document.activeElement !== ledInput) {
+        ledInput.value = brightness;
+      }
     }
 
     sensorRef.on('value', (snap) => {
       const s = snap.val();
-      if (s) {
+      if (s && s.temperature != null) {
         document.getElementById('temp-display').textContent = s.temperature + '°C';
-        document.getElementById('press-display').textContent = s.pressure + ' hPa';
         document.getElementById('last-update').textContent = `Terakhir: ${new Date().toLocaleTimeString()}`;
       }
     });
@@ -200,17 +227,26 @@
       });
     }
 
+    function submitLedBrightness() {
+      const input = document.getElementById('led-input');
+      let val = parseInt(input.value, 10);
+      if (isNaN(val)) val = 0;
+      val = Math.max(0, Math.min(100, val)); // Batasi 0 - 100%
+      input.value = val;
+      sendCommand('led_brightness', val);
+    }
+
     document.getElementById('power-on').addEventListener('click', () => sendCommand('power', true));
     document.getElementById('power-off').addEventListener('click', () => sendCommand('power', false));
     document.getElementById('mode-select').addEventListener('change', (e) => sendCommand('mode', e.target.value));
-    document.getElementById('temp-select').addEventListener('change', (e) => sendCommand('temp', parseInt(e.target.value)));
+    document.getElementById('temp-select').addEventListener('change', (e) => sendCommand('temp', parseInt(e.target.value, 10)));
     document.getElementById('fan-select').addEventListener('change', (e) => sendCommand('fan', e.target.value));
     document.getElementById('swing-select').addEventListener('change', (e) => sendCommand('swing', e.target.value));
+    document.getElementById('powerful-select').addEventListener('change', (e) => sendCommand('powerful', e.target.value === 'true'));
 
-    document.getElementById('led-range').addEventListener('input', (e) => {
-      const val = parseInt(e.target.value);
-      document.getElementById('led-val').textContent = val;
-      sendCommand('led_brightness', val);
+    document.getElementById('led-set-btn').addEventListener('click', submitLedBrightness);
+    document.getElementById('led-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitLedBrightness();
     });
 
     connRef.on('value', (snap) => {
