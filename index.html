@@ -75,6 +75,17 @@
           <div id="temp-display" class="sensor-value">--°C</div>
         </div>
       </div>
+
+      <div class="control-group" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px;">
+        <label>⏱️ INTERVAL KIRIM SENSOR (DETIK)</label>
+        <div class="led-input-row">
+          <input type="number" id="interval-input" min="5" max="3600" value="60" placeholder="Detik">
+          <button id="interval-set-btn" class="btn-set">Simpan</button>
+          <div class="led-current-badge">
+            Aktif: <strong id="interval-current-val">60s</strong>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="section">
@@ -211,11 +222,39 @@
       }
     }
 
+    function saveSensorInterval() {
+      const input = document.getElementById('interval-input');
+      let sec = parseInt(input.value, 10);
+      if (isNaN(sec)) sec = 60;
+      sec = Math.max(5, Math.min(3600, sec)); // Batas aman 5 detik - 1 jam
+      input.value = sec;
+
+      sensorRef.update({ interval_sec: sec }).then(() => {
+        showToast(`⏱️ Interval sensor diubah ke ${sec} detik`);
+      });
+    }
+
+    document.getElementById('interval-set-btn').addEventListener('click', saveSensorInterval);
+    document.getElementById('interval-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') saveSensorInterval();
+    });
+
     sensorRef.on('value', (snap) => {
       const s = snap.val();
-      if (s && s.temperature != null) {
+      if (!s) return;
+
+      if (s.temperature != null) {
         document.getElementById('temp-display').textContent = s.temperature + '°C';
         document.getElementById('last-update').textContent = `Terakhir: ${new Date().toLocaleTimeString()}`;
+      }
+
+      if (s.interval_sec != null) {
+        const sec = parseInt(s.interval_sec, 10);
+        document.getElementById('interval-current-val').textContent = sec + 's';
+        const intervalInput = document.getElementById('interval-input');
+        if (document.activeElement !== intervalInput) {
+          intervalInput.value = sec;
+        }
       }
     });
 
