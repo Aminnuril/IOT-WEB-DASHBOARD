@@ -9,15 +9,16 @@
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --accent: #38bdf8;
-      --success: #10b981; --danger: #ef4444; --border: #334155;
+      --success: #10b981; --danger: #ef4444; --warning: #f59e0b; --border: #334155;
     }
     * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
     body { background: var(--bg); color: var(--text); padding: 20px; min-height: 100vh; }
     .container { max-width: 800px; margin: 0 auto; }
     header { text-align: center; margin-bottom: 24px; }
     h1 { font-size: 28px; background: linear-gradient(90deg, var(--accent), #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 8px; }
-    .status-bar { display: flex; justify-content: space-between; font-size: 14px; color: #94a3b8; margin-top: 8px; }
+    .status-bar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 14px; color: #94a3b8; margin-top: 8px; }
     .online::before { content: "🟢 "; } .offline::before { content: "🔴 "; }
+    .stale { color: var(--warning); }
     .section { background: var(--card); border-radius: 12px; padding: 20px; margin-bottom: 24px; border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); }
     .section h2 { margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
     .sensor-row { display: flex; justify-content: center; margin: 16px 0; }
@@ -26,14 +27,17 @@
     .control-group { margin: 16px 0; }
     label { display: block; margin-bottom: 8px; font-weight: 600; }
     select, .power-btn-group { width: 100%; padding: 10px; border-radius: 8px; background: #334155; color: white; border: 1px solid var(--border); margin-top: 4px; }
+    select:disabled { opacity: 0.55; cursor: not-allowed; }
     select:focus, input[type="number"]:focus { outline: 2px solid var(--accent); }
     .power-btn-group { display: flex; gap: 10px; }
-    .power-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: all 0.2s; }
+    .power-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; color: #ffffff; font-weight: bold; cursor: pointer; transition: all 0.2s; }
     .power-on { background: var(--success); } .power-off { background: var(--danger); }
     .power-on.active { transform: scale(1.05); box-shadow: 0 0 12px rgba(16, 185, 129, 0.5); }
     .power-off.active { transform: scale(1.05); box-shadow: 0 0 12px rgba(239, 68, 68, 0.5); }
-    
-    /* Styling input LED 0-100% + nilai aktif di sampingnya */
+    .field-hint { font-size: 12px; color: #94a3b8; margin-top: 6px; display: none; }
+    .field-hint.show { display: block; }
+
+    /* Styling input LED & Interval + nilai aktif di sampingnya */
     .led-input-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
     .led-input-row input[type="number"] {
       width: 110px; padding: 10px; border-radius: 8px;
@@ -53,7 +57,8 @@
     }
     .led-current-badge strong { color: var(--accent); font-size: 16px; }
 
-    #toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: white; padding: 12px 20px; border-radius: 8px; border-left: 4px solid var(--accent); opacity: 0; transform: translateY(20px); transition: all 0.3s; z-index: 1000; }
+    #toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: white; padding: 12px 20px; border-radius: 8px; border-left: 4px solid var(--accent); opacity: 0; transform: translateY(20px); transition: all 0.3s; z-index: 1000; pointer-events: none; }
+    #toast.error { border-left-color: var(--danger); }
     #toast.show { opacity: 1; transform: translateY(0); }
   </style>
 </head>
@@ -62,7 +67,7 @@
     <header>
       <h1>❄️ Dashboard AC Daikin152</h1>
       <div class="status-bar">
-        <span id="connection-status" class="offline">Offline</span>
+        <span id="connection-status" class="offline">Firebase: Offline</span>
         <span id="last-update">Belum pernah update</span>
       </div>
     </header>
@@ -77,10 +82,10 @@
       </div>
 
       <div class="control-group" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px;">
-        <label>⏱️ INTERVAL KIRIM SENSOR (DETIK)</label>
+        <label for="interval-input">⏱️ INTERVAL KIRIM SENSOR (DETIK)</label>
         <div class="led-input-row">
           <input type="number" id="interval-input" min="5" max="3600" value="60" placeholder="Detik">
-          <button id="interval-set-btn" class="btn-set">Simpan</button>
+          <button id="interval-set-btn" class="btn-set" type="button">Simpan</button>
           <div class="led-current-badge">
             Aktif: <strong id="interval-current-val">60s</strong>
           </div>
@@ -94,13 +99,13 @@
       <div class="control-group">
         <label>⚡ POWER</label>
         <div class="power-btn-group">
-          <button id="power-on" class="power-btn power-on">ON</button>
-          <button id="power-off" class="power-btn power-off">OFF</button>
+          <button id="power-on" class="power-btn power-on" type="button">ON</button>
+          <button id="power-off" class="power-btn power-off" type="button">OFF</button>
         </div>
       </div>
 
       <div class="control-group">
-        <label>🌀 MODE</label>
+        <label for="mode-select">🌀 MODE</label>
         <select id="mode-select">
           <option value="cool">Cool (Dingin)</option>
           <option value="dry">Dry (Pengering)</option>
@@ -111,12 +116,13 @@
       </div>
 
       <div class="control-group">
-        <label>🌡️ SUHU TARGET (°C)</label>
+        <label for="temp-select">🌡️ SUHU TARGET (°C)</label>
         <select id="temp-select"></select>
+        <div id="temp-hint" class="field-hint">Suhu tidak digunakan pada mode Fan / Dry.</div>
       </div>
 
       <div class="control-group">
-        <label>💨 KECEPATAN KIPAS (FAN SPEED)</label>
+        <label for="fan-select">💨 KECEPATAN KIPAS (FAN SPEED)</label>
         <select id="fan-select">
           <option value="auto">Auto</option>
           <option value="min">Min (Pelan)</option>
@@ -127,7 +133,7 @@
       </div>
 
       <div class="control-group">
-        <label>🧭 SWING VERTIKAL</label>
+        <label for="swing-select">🧭 SWING VERTIKAL</label>
         <select id="swing-select">
           <option value="auto">Auto (Ayunan Nyala)</option>
           <option value="off">Off (Ayunan Mati)</option>
@@ -135,7 +141,7 @@
       </div>
 
       <div class="control-group">
-        <label>🚀 POWERFUL MODE</label>
+        <label for="powerful-select">🚀 POWERFUL MODE</label>
         <select id="powerful-select">
           <option value="false">Off (Normal)</option>
           <option value="true">On (Turbo / Powerful)</option>
@@ -143,10 +149,10 @@
       </div>
 
       <div class="control-group">
-        <label>💡 KECERAHAN LED (0 - 100%)</label>
+        <label for="led-input">💡 KECERAHAN LED (0 - 100%)</label>
         <div class="led-input-row">
           <input type="number" id="led-input" min="0" max="100" value="0" placeholder="0-100">
-          <button id="led-set-btn" class="btn-set">Set</button>
+          <button id="led-set-btn" class="btn-set" type="button">Set</button>
           <div class="led-current-badge">
             Aktif: <strong id="led-current-val">0%</strong>
           </div>
@@ -175,6 +181,10 @@
     const sensorRef = db.ref('sensor');
     const connRef = db.ref('.info/connected');
 
+    let toastTimer = null;
+    let lastSensorUpdateMs = null;
+    let currentIntervalSec = 60;
+
     function generateTempOptions() {
       const select = document.getElementById('temp-select');
       for (let t = 16; t <= 32; t++) {
@@ -186,22 +196,54 @@
     }
     generateTempOptions();
 
-    function showToast(msg = "Perintah terkirim!") {
+    function showToast(msg = "Perintah terkirim!", isError = false) {
       const toast = document.getElementById('toast');
       toast.textContent = msg;
+      toast.classList.toggle('error', isError);
       toast.classList.add('show');
-      setTimeout(() => toast.classList.remove('show'), 2000);
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2500);
+    }
+
+    function updateTempAvailability(mode) {
+      const tempSelect = document.getElementById('temp-select');
+      const tempHint = document.getElementById('temp-hint');
+      const fixedTempMode = mode === 'fan' || mode === 'dry';
+      tempSelect.disabled = fixedTempMode;
+      tempHint.classList.toggle('show', fixedTempMode);
+    }
+
+    function formatTimestamp(ms) {
+      const d = new Date(ms);
+      const now = new Date();
+      const sameDay = d.toDateString() === now.toDateString();
+      return sameDay ? d.toLocaleTimeString('id-ID') : d.toLocaleString('id-ID');
+    }
+
+    function renderLastUpdate() {
+      if (lastSensorUpdateMs === null) return;
+      const el = document.getElementById('last-update');
+      const timeStr = formatTimestamp(lastSensorUpdateMs);
+      const staleThresholdMs = Math.max(currentIntervalSec * 2 + 15, 45) * 1000;
+      const isStale = (Date.now() - lastSensorUpdateMs) > staleThresholdMs;
+
+      el.classList.toggle('stale', isStale);
+      el.textContent = isStale
+        ? `⚠️ Terakhir: ${timeStr} (ESP8266 offline/terlambat)`
+        : `Terakhir: ${timeStr}`;
     }
 
     function syncUI(snapshot) {
       const ac = snapshot.val();
       if (!ac) return;
 
-      document.getElementById('mode-select').value = ac.mode || 'cool';
+      const mode = ac.mode || 'cool';
+      document.getElementById('mode-select').value = mode;
       document.getElementById('temp-select').value = ac.temp || 24;
       document.getElementById('fan-select').value = ac.fan || 'auto';
       document.getElementById('swing-select').value = ac.swing || 'auto';
       document.getElementById('powerful-select').value = String(ac.powerful === true);
+      updateTempAvailability(mode);
 
       const powerOn = document.getElementById('power-on');
       const powerOff = document.getElementById('power-off');
@@ -215,7 +257,6 @@
 
       const brightness = ac.led_brightness != null ? ac.led_brightness : 0;
       document.getElementById('led-current-val').textContent = brightness + '%';
-      // Isi input jika sedang tidak diketik oleh user
       const ledInput = document.getElementById('led-input');
       if (document.activeElement !== ledInput) {
         ledInput.value = brightness;
@@ -226,12 +267,12 @@
       const input = document.getElementById('interval-input');
       let sec = parseInt(input.value, 10);
       if (isNaN(sec)) sec = 60;
-      sec = Math.max(5, Math.min(3600, sec)); // Batas aman 5 detik - 1 jam
+      sec = Math.max(5, Math.min(3600, sec));
       input.value = sec;
 
-      sensorRef.update({ interval_sec: sec }).then(() => {
-        showToast(`⏱️ Interval sensor diubah ke ${sec} detik`);
-      });
+      sensorRef.update({ interval_sec: sec })
+        .then(() => showToast(`⏱️ Interval sensor diubah ke ${sec} detik`))
+        .catch((err) => showToast(`❌ Gagal menyimpan interval: ${err.message}`, true));
     }
 
     document.getElementById('interval-set-btn').addEventListener('click', saveSensorInterval);
@@ -243,41 +284,58 @@
       const s = snap.val();
       if (!s) return;
 
-      if (s.temperature != null) {
-        document.getElementById('temp-display').textContent = s.temperature + '°C';
-        document.getElementById('last-update').textContent = `Terakhir: ${new Date().toLocaleTimeString()}`;
+      if (s.interval_sec != null) {
+        const parsedSec = parseInt(s.interval_sec, 10);
+        if (!isNaN(parsedSec)) {
+          currentIntervalSec = Math.max(5, Math.min(3600, parsedSec));
+          document.getElementById('interval-current-val').textContent = currentIntervalSec + 's';
+          const intervalInput = document.getElementById('interval-input');
+          if (document.activeElement !== intervalInput) {
+            intervalInput.value = currentIntervalSec;
+          }
+        }
       }
 
-      if (s.interval_sec != null) {
-        const sec = parseInt(s.interval_sec, 10);
-        document.getElementById('interval-current-val').textContent = sec + 's';
-        const intervalInput = document.getElementById('interval-input');
-        if (document.activeElement !== intervalInput) {
-          intervalInput.value = sec;
+      if (s.temperature != null && !isNaN(Number(s.temperature))) {
+        document.getElementById('temp-display').textContent = `${Number(s.temperature).toFixed(1)}°C`;
+      }
+
+      if (s.last_update != null) {
+        const ts = Number(s.last_update);
+        if (!isNaN(ts) && ts > 1000000000000) {
+          lastSensorUpdateMs = ts;
+          renderLastUpdate();
+        } else if (lastSensorUpdateMs === null) {
+          // Fallback sementara jika ESP8266 masih memakai firmware lama (uptime detik)
+          document.getElementById('last-update').textContent = `Terakhir: ${new Date().toLocaleTimeString('id-ID')}`;
         }
       }
     });
 
+    setInterval(renderLastUpdate, 10000);
     acRef.on('value', syncUI);
 
     function sendCommand(field, value) {
-      acRef.update({ [field]: value }).then(() => {
-        showToast(`✅ ${field} diubah ke ${value}`);
-      });
+      acRef.update({ [field]: value })
+        .then(() => showToast(`✅ ${field} diubah ke ${value}`))
+        .catch((err) => showToast(`❌ Gagal kirim perintah (${field}): ${err.message}`, true));
     }
 
     function submitLedBrightness() {
       const input = document.getElementById('led-input');
       let val = parseInt(input.value, 10);
       if (isNaN(val)) val = 0;
-      val = Math.max(0, Math.min(100, val)); // Batasi 0 - 100%
+      val = Math.max(0, Math.min(100, val));
       input.value = val;
       sendCommand('led_brightness', val);
     }
 
     document.getElementById('power-on').addEventListener('click', () => sendCommand('power', true));
     document.getElementById('power-off').addEventListener('click', () => sendCommand('power', false));
-    document.getElementById('mode-select').addEventListener('change', (e) => sendCommand('mode', e.target.value));
+    document.getElementById('mode-select').addEventListener('change', (e) => {
+      updateTempAvailability(e.target.value);
+      sendCommand('mode', e.target.value);
+    });
     document.getElementById('temp-select').addEventListener('change', (e) => sendCommand('temp', parseInt(e.target.value, 10)));
     document.getElementById('fan-select').addEventListener('change', (e) => sendCommand('fan', e.target.value));
     document.getElementById('swing-select').addEventListener('change', (e) => sendCommand('swing', e.target.value));
@@ -291,9 +349,11 @@
     connRef.on('value', (snap) => {
       const status = document.getElementById('connection-status');
       if (snap.val()) {
-        status.className = 'online'; status.textContent = 'Online';
+        status.className = 'online';
+        status.textContent = 'Firebase: Online';
       } else {
-        status.className = 'offline'; status.textContent = 'Offline';
+        status.className = 'offline';
+        status.textContent = 'Firebase: Offline';
       }
     });
   </script>
